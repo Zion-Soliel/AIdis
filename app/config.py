@@ -29,6 +29,11 @@ class Settings:
             os.getenv("JWT_ACCESS_TOKEN_EXPIRE_MINUTES", "30")
         )
     )
+    jwt_refresh_token_expire_days: int = field(
+        default_factory=lambda: int(
+            os.getenv("JWT_REFRESH_TOKEN_EXPIRE_DAYS", "7")
+        )
+    )
 
     # App
     app_env: str = field(

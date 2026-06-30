@@ -34,6 +34,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
         secret_key=settings.jwt_secret_key,
         algorithm=settings.jwt_algorithm,
         expire_minutes=settings.jwt_access_token_expire_minutes,
+        refresh_expire_days=settings.jwt_refresh_token_expire_days,
     )
 
     # Initialize database (idempotent)

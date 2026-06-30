@@ -1,16 +1,20 @@
-"""ExpertService — apply, view profiles, review."""
+"""ExpertService — apply, view profiles, review.
+
+Per data-auth-alignment-fix.md §1,3:
+- Expert identity via ExpertProfile.status, not User.role
+- Review no longer promotes User.role
+- Rejection includes reason + rejected_at for cooldown
+"""
 
 import sqlite3
 
 from app.domain.entities.expert_profile import ExpertProfile
 from app.domain.enums.expert_status import ExpertStatus
-from app.domain.enums.user_role import UserRole
 from app.domain.exceptions.auth import ForbiddenError
 from app.domain.exceptions.expert import (
     ExpertAlreadyExistsError,
     ExpertProfileNotFoundError,
 )
-from app.domain.exceptions.user import UserNotFoundError
 from app.infrastructure.repositories.expert_repo import ExpertProfileRepository
 from app.infrastructure.repositories.user_repo import UserRepository
 from app.shared.logger import get_logger
@@ -38,17 +42,6 @@ class ExpertService:
     ) -> dict:
         """Submit an expert certification application.
 
-        Args:
-            user_id: Applicant user ID.
-            real_name: Expert's real name.
-            title: Professional title.
-            bio: Biography.
-            expertise_tags: List of expertise labels.
-            avatar_url: Optional avatar URL.
-
-        Returns:
-            Dict with created expert profile.
-
         Raises:
             ExpertAlreadyExistsError: If user already has a profile.
         """
@@ -74,34 +67,14 @@ class ExpertService:
         return self._profile_to_dict(profile)
 
     def get_my_profile(self, user_id: int) -> dict:
-        """Get the expert profile of the current user.
-
-        Args:
-            user_id: Current user ID.
-
-        Returns:
-            Dict with expert profile.
-
-        Raises:
-            ExpertProfileNotFoundError: If no profile exists.
-        """
+        """Get the expert profile of the current user (any status)."""
         profile = self.expert_repo.find_by_user_id(user_id)
         if not profile:
             raise ExpertProfileNotFoundError(user_id=user_id)
         return self._profile_to_dict(profile)
 
     def get_public_profile(self, expert_id: int) -> dict:
-        """Get a public expert profile by ID.
-
-        Args:
-            expert_id: Expert profile ID.
-
-        Returns:
-            Dict with expert profile (public fields).
-
-        Raises:
-            ExpertProfileNotFoundError: If not found.
-        """
+        """Get a public expert profile by ID (approved only)."""
         profile = self.expert_repo.find_by_id(expert_id)
         if not profile or not profile.is_approved:
             raise ExpertProfileNotFoundError(expert_id=expert_id)
@@ -110,15 +83,7 @@ class ExpertService:
     def list_approved(
         self, offset: int = 0, limit: int = 20
     ) -> dict:
-        """List approved expert profiles with pagination.
-
-        Args:
-            offset: Pagination offset.
-            limit: Page size.
-
-        Returns:
-            Paginated dict with expert profiles.
-        """
+        """List approved expert profiles with pagination."""
         pagination = PaginationParams(offset=offset, limit=limit)
         result = self.expert_repo.list_approved(pagination)
         return result.to_dict()
@@ -128,20 +93,14 @@ class ExpertService:
         reviewer_id: int,
         expert_id: int,
         action: str,
+        reason: str | None = None,
     ) -> dict:
         """Approve or reject an expert application (admin only).
 
-        Args:
-            reviewer_id: Admin user ID.
-            expert_id: Expert profile ID.
-            action: 'approve' or 'reject'.
+        Per §1: approval does NOT promote User.role.
+        Expert identity is determined by ExpertProfile.status alone.
 
-        Returns:
-            Dict with updated profile.
-
-        Raises:
-            ForbiddenError: If reviewer is not admin.
-            ExpertProfileNotFoundError: If profile not found.
+        Per §3: rejection records rejected_at for 7-day cooldown.
         """
         reviewer = self.user_repo.find_by_id(reviewer_id)
         if not reviewer or not reviewer.is_admin:
@@ -153,13 +112,8 @@ class ExpertService:
 
         if action == "approve":
             profile.approve(reviewer_id)
-            # Promote user to expert role
-            user = self.user_repo.find_by_id(profile.user_id)
-            if user:
-                user.promote_to_expert()
-                self.user_repo.update(user)
         elif action == "reject":
-            profile.reject(reviewer_id)
+            profile.reject(reviewer_id, reason=reason)
         else:
             raise ValueError(f"Invalid review action: {action}")
 
@@ -181,9 +135,14 @@ class ExpertService:
             "bio": profile.bio,
             "expertise_tags": profile.expertise_tags,
             "avatar_url": profile.avatar_url,
+            "core_viewpoints": profile.core_viewpoints,
+            "debate_style": profile.debate_style,
+            "signature_phrases": profile.signature_phrases,
             "status": profile.status.value,
             "reviewed_by": profile.reviewed_by,
             "reviewed_at": profile.reviewed_at,
+            "rejection_reason": profile.rejection_reason,
+            "rejected_at": profile.rejected_at,
             "created_at": profile.created_at,
             "updated_at": profile.updated_at,
         }

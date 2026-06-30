@@ -1,4 +1,8 @@
-"""ExpertProfileRepository — CRUD, lookup by user_id, paginated by status."""
+"""ExpertProfileRepository — CRUD, lookup by user_id, paginated by status.
+
+Per data-auth-alignment-fix.md §3: handles core_viewpoints, debate_style,
+signature_phrases, rejection_reason, rejected_at.
+"""
 
 import json
 import sqlite3
@@ -19,8 +23,9 @@ class ExpertProfileRepository:
         """Insert a new expert profile."""
         cursor = self.conn.execute(
             """INSERT INTO expert_profiles
-               (user_id, real_name, title, bio, expertise_tags, avatar_url, status)
-               VALUES (?, ?, ?, ?, ?, ?, ?)""",
+               (user_id, real_name, title, bio, expertise_tags, avatar_url,
+                core_viewpoints, debate_style, signature_phrases, status)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
             (
                 profile.user_id,
                 profile.real_name,
@@ -28,6 +33,9 @@ class ExpertProfileRepository:
                 profile.bio,
                 json.dumps(profile.expertise_tags, ensure_ascii=False),
                 profile.avatar_url,
+                profile.core_viewpoints,
+                profile.debate_style,
+                profile.signature_phrases,
                 profile.status.value,
             ),
         )
@@ -49,11 +57,14 @@ class ExpertProfileRepository:
         return self._to_entity(row) if row else None
 
     def update(self, profile: ExpertProfile) -> ExpertProfile:
-        """Update expert profile fields."""
+        """Update expert profile fields including persona and rejection trail."""
         self.conn.execute(
             """UPDATE expert_profiles
                SET real_name=?, title=?, bio=?, expertise_tags=?, avatar_url=?,
-                   status=?, reviewed_by=?, reviewed_at=?, updated_at=datetime('now')
+                   core_viewpoints=?, debate_style=?, signature_phrases=?,
+                   status=?, reviewed_by=?, reviewed_at=?,
+                   rejection_reason=?, rejected_at=?,
+                   updated_at=datetime('now')
                WHERE id=?""",
             (
                 profile.real_name,
@@ -61,9 +72,14 @@ class ExpertProfileRepository:
                 profile.bio,
                 json.dumps(profile.expertise_tags, ensure_ascii=False),
                 profile.avatar_url,
+                profile.core_viewpoints,
+                profile.debate_style,
+                profile.signature_phrases,
                 profile.status.value,
                 profile.reviewed_by,
                 profile.reviewed_at,
+                profile.rejection_reason,
+                profile.rejected_at,
                 profile.id,
             ),
         )
@@ -120,8 +136,13 @@ class ExpertProfileRepository:
             expertise_tags=json.loads(row["expertise_tags"]),
             avatar_url=row["avatar_url"],
             status=ExpertStatus(row["status"]),
+            core_viewpoints=row["core_viewpoints"] if "core_viewpoints" in row.keys() else None,
+            debate_style=row["debate_style"] if "debate_style" in row.keys() else None,
+            signature_phrases=row["signature_phrases"] if "signature_phrases" in row.keys() else None,
             reviewed_by=row["reviewed_by"],
             reviewed_at=row["reviewed_at"],
+            rejection_reason=row["rejection_reason"] if "rejection_reason" in row.keys() else None,
+            rejected_at=row["rejected_at"] if "rejected_at" in row.keys() else None,
             created_at=row["created_at"],
             updated_at=row["updated_at"],
         )
@@ -136,9 +157,14 @@ class ExpertProfileRepository:
             "bio": row["bio"],
             "expertise_tags": json.loads(row["expertise_tags"]),
             "avatar_url": row["avatar_url"],
+            "core_viewpoints": row["core_viewpoints"] if "core_viewpoints" in row.keys() else None,
+            "debate_style": row["debate_style"] if "debate_style" in row.keys() else None,
+            "signature_phrases": row["signature_phrases"] if "signature_phrases" in row.keys() else None,
             "status": row["status"],
             "reviewed_by": row["reviewed_by"],
             "reviewed_at": row["reviewed_at"],
+            "rejection_reason": row["rejection_reason"] if "rejection_reason" in row.keys() else None,
+            "rejected_at": row["rejected_at"] if "rejected_at" in row.keys() else None,
             "created_at": row["created_at"],
             "updated_at": row["updated_at"],
         }

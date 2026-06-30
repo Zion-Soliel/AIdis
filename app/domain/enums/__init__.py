@@ -1,4 +1,5 @@
 from app.domain.enums.user_role import UserRole
+from app.domain.enums.user_status import UserStatus
 from app.domain.enums.expert_status import ExpertStatus
 from app.domain.enums.discussion_status import DiscussionStatus
 from app.domain.enums.discussion_visibility import DiscussionVisibility
@@ -9,6 +10,7 @@ from app.domain.enums.ai_style import AIStyle
 
 __all__ = [
     "UserRole",
+    "UserStatus",
     "ExpertStatus",
     "DiscussionStatus",
     "DiscussionVisibility",

@@ -1,4 +1,10 @@
-"""AuthService — registration, login, token refresh."""
+"""AuthService — registration, login, logout, token refresh.
+
+Per data-auth-alignment-fix.md §4:
+- access_token 30min + refresh_token 7d
+- logout: JTI → token_blacklist
+- register accepts nickname
+"""
 
 import sqlite3
 from datetime import datetime, timezone
@@ -6,9 +12,10 @@ from datetime import datetime, timezone
 from app.domain.entities.user import User
 from app.domain.enums.user_role import UserRole
 from app.domain.exceptions.auth import UnauthorizedError
-from app.domain.exceptions.user import UserAlreadyExistsError, UserNotFoundError
+from app.domain.exceptions.user import UserAlreadyExistsError
 from app.infrastructure.auth.jwt import (
     create_access_token,
+    create_refresh_token,
     decode_token,
     get_token_jti,
 )
@@ -19,6 +26,8 @@ from app.shared.logger import get_logger
 
 logger = get_logger(__name__)
 
+USER_FIELDS = ("id", "email", "nickname", "avatar_url", "role", "status", "created_at")
+
 
 class AuthService:
     """Authentication and authorization domain service."""
@@ -28,15 +37,16 @@ class AuthService:
         self.user_repo = UserRepository(connection)
         self.blacklist_repo = TokenBlacklistRepository(connection)
 
-    def register(self, email: str, password: str) -> dict:
+    def register(self, email: str, password: str, nickname: str = "") -> dict:
         """Register a new user account.
 
         Args:
             email: User email.
             password: Plaintext password.
+            nickname: Display name (defaults to empty string).
 
         Returns:
-            Dict with user info and tokens.
+            Dict with user info and token pair.
 
         Raises:
             UserAlreadyExistsError: If email is taken.
@@ -49,88 +59,121 @@ class AuthService:
             email=email,
             hashed_password=hash_password(password),
             role=UserRole.USER,
+            nickname=nickname or "",
         )
         self.user_repo.create(user)
         self.conn.commit()
 
-        logger.info(f"User registered: id={user.id} email={email}")
+        logger.info(f"User registered: id={user.id} email={email} nickname={nickname}")
 
-        token = create_access_token(user.id, user.role)
+        access_token = create_access_token(user.id, user.role)
+        refresh_token = create_refresh_token(user.id, user.role)
         return {
-            "user": {
-                "id": user.id,
-                "email": user.email,
-                "role": user.role.value,
-                "created_at": user.created_at,
-            },
-            "access_token": token,
+            "user": self._user_dict(user),
+            "access_token": access_token,
+            "refresh_token": refresh_token,
             "token_type": "bearer",
         }
 
     def login(self, email: str, password: str) -> dict:
-        """Authenticate user and return JWT.
+        """Authenticate user and return token pair.
 
         Args:
             email: User email.
             password: Plaintext password.
 
         Returns:
-            Dict with user info and tokens.
+            Dict with user info and token pair.
 
         Raises:
-            UnauthorizedError: If credentials are invalid.
+            UnauthorizedError: If credentials invalid or account disabled.
         """
         user = self.user_repo.find_by_email(email)
         if not user:
             raise UnauthorizedError("Invalid email or password")
 
+        if not user.is_active:
+            raise UnauthorizedError("Account is disabled")
+
         if not verify_password(password, user.hashed_password):
             raise UnauthorizedError("Invalid email or password")
 
+        # Record login timestamp
+        self.user_repo.record_login(user.id)
+        self.conn.commit()
+
         logger.info(f"User logged in: id={user.id} email={email}")
 
-        token = create_access_token(user.id, user.role)
+        access_token = create_access_token(user.id, user.role)
+        refresh_token = create_refresh_token(user.id, user.role)
         return {
-            "user": {
-                "id": user.id,
-                "email": user.email,
-                "role": user.role.value,
-                "created_at": user.created_at,
-            },
-            "access_token": token,
+            "user": self._user_dict(user),
+            "access_token": access_token,
+            "refresh_token": refresh_token,
             "token_type": "bearer",
         }
 
-    def refresh_token(self, old_token: str) -> dict:
-        """Refresh an access token by revoking the old one and issuing a new one.
+    def logout(self, access_token: str) -> None:
+        """Logout: blacklist the access token JTI.
 
         Args:
-            old_token: Current valid JWT.
-
-        Returns:
-            Dict with new access_token.
-
-        Raises:
-            UnauthorizedError: If token is invalid or expired.
+            access_token: Current access token to revoke.
         """
         try:
-            payload = decode_token(old_token)
-            jti = get_token_jti(old_token)
-
-            # Blacklist the old token
+            jti = get_token_jti(access_token)
+            payload = decode_token(access_token)
             expires_at = datetime.fromtimestamp(
                 payload["exp"], tz=timezone.utc
             ).isoformat()
             self.blacklist_repo.add(jti, expires_at)
             self.conn.commit()
+            logger.info(f"Token revoked: jti={jti}")
+        except Exception as e:
+            logger.warning(f"Logout token processing warning: {e}")
+            # Logout is best-effort — don't fail if token already expired
+
+    def refresh_token(self, refresh_token: str) -> dict:
+        """Refresh access token using a valid refresh token.
+
+        Args:
+            refresh_token: Valid refresh token (7d).
+
+        Returns:
+            Dict with new access_token.
+
+        Raises:
+            UnauthorizedError: If token is invalid, expired, or wrong type.
+        """
+        try:
+            payload = decode_token(refresh_token)
+            if payload.get("type") != "refresh":
+                raise UnauthorizedError("Not a refresh token")
 
             user_id = int(payload["sub"])
             role = UserRole(payload["role"])
 
-            new_token = create_access_token(user_id, role)
+            # Verify user still exists and is active
+            user = self.user_repo.find_by_id(user_id)
+            if not user or not user.is_active:
+                raise UnauthorizedError("User not found or disabled")
+
+            new_access = create_access_token(user_id, role)
             return {
-                "access_token": new_token,
+                "access_token": new_access,
                 "token_type": "bearer",
             }
+        except UnauthorizedError:
+            raise
         except Exception:
-            raise UnauthorizedError("Invalid or expired token")
+            raise UnauthorizedError("Invalid or expired refresh token")
+
+    def _user_dict(self, user: User) -> dict:
+        return {
+            "id": user.id,
+            "email": user.email,
+            "nickname": user.nickname,
+            "avatar_url": user.avatar_url,
+            "role": user.role.value,
+            "status": user.status.value,
+            "created_at": user.created_at,
+        }

@@ -1,10 +1,14 @@
-"""UserRepository — CRUD, lookup by email, role check."""
+"""UserRepository — CRUD, lookup by email, role check.
+
+Per data-auth-alignment-fix.md §2: handles nickname, avatar_url, status, last_login_at.
+"""
 
 import sqlite3
 from typing import Optional
 
 from app.domain.entities.user import User
 from app.domain.enums.user_role import UserRole
+from app.domain.enums.user_status import UserStatus
 from app.shared.pagination import PaginatedResult, PaginationParams
 
 
@@ -17,9 +21,10 @@ class UserRepository:
     def create(self, user: User) -> User:
         """Insert a new user."""
         cursor = self.conn.execute(
-            """INSERT INTO users (email, hashed_password, role)
-               VALUES (?, ?, ?)""",
-            (user.email, user.hashed_password, user.role.value),
+            """INSERT INTO users (email, hashed_password, nickname, avatar_url, role, status)
+               VALUES (?, ?, ?, ?, ?, ?)""",
+            (user.email, user.hashed_password, user.nickname, user.avatar_url,
+             user.role.value, user.status.value),
         )
         user.id = cursor.lastrowid
         return user
@@ -39,13 +44,23 @@ class UserRepository:
         return self._to_entity(row) if row else None
 
     def update(self, user: User) -> User:
-        """Update user fields."""
+        """Update user fields including new fields from §2."""
         self.conn.execute(
-            """UPDATE users SET email=?, hashed_password=?, role=?
+            """UPDATE users
+               SET email=?, hashed_password=?, nickname=?, avatar_url=?,
+                   role=?, status=?, last_login_at=?, updated_at=datetime('now')
                WHERE id=?""",
-            (user.email, user.hashed_password, user.role.value, user.id),
+            (user.email, user.hashed_password, user.nickname, user.avatar_url,
+             user.role.value, user.status.value, user.last_login_at, user.id),
         )
         return user
+
+    def record_login(self, user_id: int) -> None:
+        """Update last_login_at timestamp."""
+        self.conn.execute(
+            "UPDATE users SET last_login_at=datetime('now') WHERE id=?",
+            (user_id,),
+        )
 
     def delete(self, user_id: int) -> None:
         """Delete user by ID (cascades to expert_profile)."""
@@ -80,7 +95,12 @@ class UserRepository:
             email=row["email"],
             hashed_password=row["hashed_password"],
             role=UserRole(row["role"]),
+            nickname=row["nickname"] if "nickname" in row.keys() else "",
+            avatar_url=row["avatar_url"] if "avatar_url" in row.keys() else None,
+            status=UserStatus(row["status"]) if "status" in row.keys() else UserStatus.ACTIVE,
+            last_login_at=row["last_login_at"] if "last_login_at" in row.keys() else None,
             created_at=row["created_at"],
+            updated_at=row["updated_at"] if "updated_at" in row.keys() else row["created_at"],
         )
 
     @staticmethod
@@ -88,6 +108,11 @@ class UserRepository:
         return {
             "id": row["id"],
             "email": row["email"],
+            "nickname": row["nickname"] if "nickname" in row.keys() else "",
+            "avatar_url": row["avatar_url"] if "avatar_url" in row.keys() else None,
             "role": row["role"],
+            "status": row["status"] if "status" in row.keys() else "active",
+            "last_login_at": row["last_login_at"] if "last_login_at" in row.keys() else None,
             "created_at": row["created_at"],
+            "updated_at": row["updated_at"] if "updated_at" in row.keys() else row["created_at"],
         }

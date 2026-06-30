@@ -1,10 +1,20 @@
-"""Auth router — /api/auth/*"""
+"""Auth router — /api/auth/*
+
+Per data-auth-alignment-fix.md §4:
+- POST /api/auth/logout: revoke access_token JTI
+- POST /api/auth/refresh: accepts refresh_token in body
+"""
 
 import sqlite3
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Header, status
+from typing import Optional
 
-from app.application.dtos.user_dto import UserCreateDTO, UserLoginDTO, TokenResponseDTO
+from app.application.dtos.user_dto import (
+    UserCreateDTO,
+    UserLoginDTO,
+    TokenRefreshDTO,
+)
 from app.application.services.auth_service import AuthService
 from app.domain.exceptions.auth import UnauthorizedError
 from app.domain.exceptions.user import UserAlreadyExistsError
@@ -24,9 +34,13 @@ async def register(
     dto: UserCreateDTO,
     service: AuthService = Depends(get_auth_service),
 ):
-    """Register a new user account."""
+    """Register a new user account. Returns access_token + refresh_token."""
     try:
-        result = service.register(email=dto.email, password=dto.password)
+        result = service.register(
+            email=dto.email,
+            password=dto.password,
+            nickname=dto.nickname,
+        )
         return result
     except UserAlreadyExistsError as e:
         raise HTTPException(
@@ -40,7 +54,7 @@ async def login(
     dto: UserLoginDTO,
     service: AuthService = Depends(get_auth_service),
 ):
-    """Login and receive a JWT access token."""
+    """Login and receive access_token + refresh_token."""
     try:
         result = service.login(email=dto.email, password=dto.password)
         return result
@@ -53,34 +67,35 @@ async def login(
 
 @router.post("/refresh")
 async def refresh_token(
-    payload: dict = Depends(get_current_user),
+    dto: TokenRefreshDTO,
+    service: AuthService = Depends(get_auth_service),
 ):
-    """Refresh an access token (old token is revoked)."""
-    # Extract the raw token from the Authorization header
-    # We re-derive the service here to refresh
-    conn = get_connection()
-    service = AuthService(conn)
+    """Refresh access token using a valid refresh_token."""
     try:
-        # We need the raw token — we re-read from header in a real impl.
-        # For simplicity, pass through. The middleware already validated.
-        # The actual token string isn't available in payload, so we
-        # accept the old token in the request body as a workaround.
-        pass
-    finally:
-        pass
+        result = service.refresh_token(refresh_token=dto.refresh_token)
+        return result
+    except UnauthorizedError as e:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail={"code": e.code, "message": e.message},
+        )
 
 
-@router.post("/refresh", dependencies=[Depends(get_current_user)])
-async def refresh_token_alt(
-    # Simplified: just issue a new token for the same user
-    payload: dict = Depends(get_current_user),
+@router.post("/logout", status_code=status.HTTP_204_NO_CONTENT)
+async def logout(
+    authorization: Optional[str] = Header(None),
+    service: AuthService = Depends(get_auth_service),
 ):
-    """Refresh token — issues new token for authenticated user."""
-    from app.infrastructure.auth.jwt import create_access_token
-    from app.domain.enums.user_role import UserRole
-
-    token = create_access_token(
-        user_id=int(payload["sub"]),
-        role=UserRole(payload["role"]),
-    )
-    return {"access_token": token, "token_type": "bearer"}
+    """Logout: revoke current access_token JTI."""
+    if not authorization:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Authentication required",
+        )
+    scheme, _, token = authorization.partition(" ")
+    if scheme.lower() != "bearer" or not token:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid authentication scheme",
+        )
+    service.logout(access_token=token)

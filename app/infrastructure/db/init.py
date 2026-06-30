@@ -17,9 +17,15 @@ DDL_STATEMENTS = [
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         email TEXT NOT NULL UNIQUE,
         hashed_password TEXT NOT NULL,
+        nickname TEXT NOT NULL DEFAULT '',
+        avatar_url TEXT,
         role TEXT NOT NULL DEFAULT 'user'
-            CHECK(role IN ('user', 'expert', 'admin')),
-        created_at TEXT NOT NULL DEFAULT (datetime('now'))
+            CHECK(role IN ('user', 'admin')),
+        status TEXT NOT NULL DEFAULT 'active'
+            CHECK(status IN ('active', 'disabled')),
+        last_login_at TEXT,
+        created_at TEXT NOT NULL DEFAULT (datetime('now')),
+        updated_at TEXT NOT NULL DEFAULT (datetime('now'))
     )
     """,
     # Expert Profiles
@@ -30,12 +36,17 @@ DDL_STATEMENTS = [
         real_name TEXT NOT NULL,
         title TEXT NOT NULL,
         bio TEXT NOT NULL DEFAULT '',
-        expertise_tags TEXT NOT NULL DEFAULT '[]',
         avatar_url TEXT,
+        expertise_tags TEXT NOT NULL DEFAULT '[]',
+        core_viewpoints TEXT,
+        debate_style TEXT,
+        signature_phrases TEXT,
         status TEXT NOT NULL DEFAULT 'pending'
             CHECK(status IN ('pending', 'approved', 'rejected')),
         reviewed_by INTEGER,
         reviewed_at TEXT,
+        rejection_reason TEXT,
+        rejected_at TEXT,
         created_at TEXT NOT NULL DEFAULT (datetime('now')),
         updated_at TEXT NOT NULL DEFAULT (datetime('now')),
         FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
