@@ -104,7 +104,8 @@ class TestAuthAPI:
         headers = {"Authorization": f"Bearer {token}"}
 
         response = client.post("/api/auth/logout", headers=headers)
-        assert response.status_code == status.HTTP_204_NO_CONTENT
+        assert response.status_code == status.HTTP_200_OK
+        assert response.json()["message"] == "Logged out successfully"
 
     def test_protected_route_without_auth(self, client):
         response = client.post("/api/experts/apply", json={})

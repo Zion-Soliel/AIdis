@@ -126,6 +126,103 @@ class ExpertProfileRepository:
         """List approved expert profiles with pagination."""
         return self.list_by_status(ExpertStatus.APPROVED, pagination)
 
+    def find_approved_by_tags(
+        self,
+        tags: list[str] | None,
+        limit: int,
+        offset: int,
+        exclude_discussion_ids: list[int] | None = None,
+    ) -> PaginatedResult:
+        """Find approved experts matching tags, excluding those already seated.
+
+        Per user-expert-auth-module-doc.md §10:
+        - Filters: status='approved', tags intersection
+        - Excludes experts seated in given discussion IDs
+        - Sorts by match_score DESC, then id ASC
+        """
+        params: list = []
+        where_parts = ["status = ?"]
+        params.append(ExpertStatus.APPROVED.value)
+
+        # Tag matching: experts whose expertise_tags overlap with requested tags
+        tag_conditions: list[str] = []
+        if tags:
+            for tag in tags:
+                tag_conditions.append("expertise_tags LIKE ?")
+                params.append(f"%{tag}%")
+
+        if tag_conditions:
+            where_parts.append(f"({' OR '.join(tag_conditions)})")
+
+        # Exclude experts seated in specified discussions
+        if exclude_discussion_ids:
+            placeholders = ",".join("?" * len(exclude_discussion_ids))
+            where_parts.append(
+                f"id NOT IN ("
+                f"SELECT expert_id FROM discussion_seats "
+                f"WHERE discussion_id IN ({placeholders}) AND expert_id IS NOT NULL"
+                f")"
+            )
+            params.extend(exclude_discussion_ids)
+
+        where_clause = " AND ".join(where_parts)
+
+        # Count
+        total = self.conn.execute(
+            f"SELECT COUNT(*) FROM expert_profiles WHERE {where_clause}",
+            params,
+        ).fetchone()[0]
+
+        # Fetch with match_score sorting
+        rows = self.conn.execute(
+            f"""SELECT * FROM expert_profiles
+                WHERE {where_clause}
+                ORDER BY id ASC
+                LIMIT ? OFFSET ?""",
+            params + [limit, offset],
+        ).fetchall()
+
+        # Compute match_score and sort in Python (simpler than SQL)
+        items = []
+        for r in rows:
+            d = self._row_to_dict(r)
+            if tags:
+                expert_tags = [t.lower() for t in d["expertise_tags"]]
+                req_tags = [t.lower() for t in tags]
+                d["match_score"] = sum(1 for t in expert_tags if t in req_tags)
+            else:
+                d["match_score"] = 0
+            items.append(d)
+
+        # Sort: match_score DESC, id ASC
+        items.sort(key=lambda x: (-x["match_score"], x["id"]))
+
+        # Apply pagination after sorting
+        paginated_items = items[offset : offset + limit]
+
+        return PaginatedResult(
+            items=paginated_items,
+            total=total,
+            offset=offset,
+            limit=limit,
+        )
+
+    def update_persona(
+        self,
+        expert_id: int,
+        core_viewpoints: str | None,
+        debate_style: str | None,
+        signature_phrases: str | None,
+    ) -> None:
+        """Update AI persona fields for an expert."""
+        self.conn.execute(
+            """UPDATE expert_profiles
+               SET core_viewpoints=?, debate_style=?, signature_phrases=?,
+                   updated_at=datetime('now')
+               WHERE id=?""",
+            (core_viewpoints, debate_style, signature_phrases, expert_id),
+        )
+
     def _to_entity(self, row: sqlite3.Row) -> ExpertProfile:
         return ExpertProfile(
             id=row["id"],

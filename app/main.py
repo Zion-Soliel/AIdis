@@ -11,6 +11,7 @@ from app.infrastructure.auth.jwt import configure_jwt
 from app.infrastructure.db.connection import close_connection, get_connection
 from app.infrastructure.db.init import initialize_db
 from app.interfaces.routers import (
+    admin,
     analysis,
     auth,
     discussions,
@@ -76,6 +77,7 @@ def create_app() -> FastAPI:
     )
 
     # Register REST routers
+    app.include_router(admin.router)
     app.include_router(auth.router)
     app.include_router(experts.router)
     app.include_router(discussions.router)

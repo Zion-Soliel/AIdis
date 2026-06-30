@@ -81,12 +81,12 @@ async def refresh_token(
         )
 
 
-@router.post("/logout", status_code=status.HTTP_204_NO_CONTENT)
+@router.post("/logout")
 async def logout(
     authorization: Optional[str] = Header(None),
     service: AuthService = Depends(get_auth_service),
 ):
-    """Logout: revoke current access_token JTI."""
+    """Logout: revoke current access_token JTI. Returns confirmation message."""
     if not authorization:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
@@ -99,3 +99,4 @@ async def logout(
             detail="Invalid authentication scheme",
         )
     service.logout(access_token=token)
+    return {"message": "Logged out successfully"}
