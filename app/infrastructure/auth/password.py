@@ -1,8 +1,20 @@
-"""Password hashing and verification using passlib bcrypt."""
+"""Password hashing and verification using passlib bcrypt.
+
+Per system-config-ops-doc-part1.md §3.1: BCRYPT_ROUNDS controls hashing cost.
+"""
 
 from passlib.context import CryptContext
 
-pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
+from app.config import settings
+
+# Use BCRYPT_ROUNDS from config, default 12
+_bcrypt_rounds = settings.bcrypt_rounds
+
+pwd_context = CryptContext(
+    schemes=["bcrypt"],
+    deprecated="auto",
+    bcrypt__rounds=_bcrypt_rounds,
+)
 
 
 def hash_password(password: str) -> str:

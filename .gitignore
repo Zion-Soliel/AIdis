@@ -44,3 +44,9 @@ htmlcov/
 
 # Logs
 *.log
+logs/
+
+# Node / Frontend
+node_modules/
+frontend/.env
+frontend/dist/

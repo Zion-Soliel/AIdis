@@ -1,0 +1,15 @@
+{
+  "name": "ai-roundtable",
+  "version": "0.1.0",
+  "private": true,
+  "description": "AI 圆桌会谈 — 全栈 Demo 项目",
+  "scripts": {
+    "dev": "concurrently -n api,web -c blue,green \"python -m uvicorn app.main:app --reload --host 0.0.0.0 --port 8000\" \"cd frontend && pnpm dev\"",
+    "dev:api": "python -m uvicorn app.main:app --reload --host 0.0.0.0 --port 8000",
+    "dev:web": "cd frontend && pnpm dev",
+    "seed": "python scripts/seed_experts.py"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.0"
+  }
+}

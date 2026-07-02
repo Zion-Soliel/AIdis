@@ -64,7 +64,9 @@ class AuthService:
         self.user_repo.create(user)
         self.conn.commit()
 
-        logger.info(f"User registered: id={user.id} email={email} nickname={nickname}")
+        logger.info(
+            f"event=user_register user_id={user.id} email={email}"
+        )
 
         access_token = create_access_token(user.id, user.role)
         refresh_token = create_refresh_token(user.id, user.role)
@@ -102,7 +104,9 @@ class AuthService:
         self.user_repo.record_login(user.id)
         self.conn.commit()
 
-        logger.info(f"User logged in: id={user.id} email={email}")
+        logger.info(
+            f"event=user_login user_id={user.id} email={email}"
+        )
 
         access_token = create_access_token(user.id, user.role)
         refresh_token = create_refresh_token(user.id, user.role)
@@ -127,7 +131,9 @@ class AuthService:
             ).isoformat()
             self.blacklist_repo.add(jti, expires_at)
             self.conn.commit()
-            logger.info(f"Token revoked: jti={jti}")
+            logger.info(
+                f"event=token_revoked jti={jti}"
+            )
         except Exception as e:
             logger.warning(f"Logout token processing warning: {e}")
             # Logout is best-effort — don't fail if token already expired

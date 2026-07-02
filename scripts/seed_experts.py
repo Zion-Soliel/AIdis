@@ -110,7 +110,7 @@ def seed_admin(user_repo: UserRepository) -> User:
         nickname=ADMIN["nickname"],
     )
     user_repo.create(admin)
-    logger.info(f"Admin created: {ADMIN['email']} (password: {ADMIN_PASSWORD})")
+    logger.info(f"event=seed_admin_created admin created: {ADMIN['email']}")
     return admin
 
 
@@ -130,7 +130,7 @@ def seed() -> None:
         email = expert_data["email"]
 
         if user_repo.exists_by_email(email):
-            logger.info(f"User already exists: {email} — skipping")
+            logger.info(f"event=seed_skipped user already exists: {email}")
             continue
 
         # User with USER role — expert identity via ExpertProfile.status
@@ -144,7 +144,7 @@ def seed() -> None:
         user_repo.create(user)
         logger.info(f"User created: {email} (id={user.id})")
 
-        # Approved expert profile with persona fields
+        # Approved expert profile — persona fields NULL in MVP per §5.5
         profile = ExpertProfile(
             id=None,
             user_id=user.id,
@@ -154,9 +154,9 @@ def seed() -> None:
             expertise_tags=expert_data["expertise_tags"],
             status=ExpertStatus.APPROVED,
             avatar_url=expert_data["avatar_url"],
-            core_viewpoints=expert_data.get("core_viewpoints"),
-            debate_style=expert_data.get("debate_style"),
-            signature_phrases=expert_data.get("signature_phrases"),
+            core_viewpoints=None,
+            debate_style=None,
+            signature_phrases=None,
         )
         expert_repo.create(profile)
 
@@ -174,8 +174,7 @@ def seed() -> None:
     close_connection()
 
     logger.info(
-        f"Seed complete: {created_count} experts + 1 admin created "
-        f"(expert password: {DEMO_PASSWORD}, admin password: {ADMIN_PASSWORD})"
+        f"event=seed_completed experts_inserted={created_count} admin_skipped=false"
     )
 
 

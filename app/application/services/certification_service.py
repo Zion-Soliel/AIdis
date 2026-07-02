@@ -81,7 +81,9 @@ class CertificationService:
         self.expert_repo.create(profile)
         self.conn.commit()
 
-        logger.info(f"Certification submitted: user_id={user_id} name={real_name}")
+        logger.info(
+            f"event=certification_submitted user_id={user_id} expert_id={profile.id}"
+        )
         return self._profile_to_dict(profile)
 
     def approve(self, expert_id: int, reviewer_id: int) -> dict:
@@ -99,7 +101,7 @@ class CertificationService:
         self.conn.commit()
 
         logger.info(
-            f"Certification approved: expert_id={expert_id} reviewer_id={reviewer_id}"
+            f"event=certification_approved expert_id={expert_id} reviewer_id={reviewer_id}"
         )
         return self._profile_to_dict(profile)
 
@@ -124,8 +126,8 @@ class CertificationService:
         self.conn.commit()
 
         logger.info(
-            f"Certification rejected: expert_id={expert_id} "
-            f"reviewer_id={reviewer_id} reason={reason[:50]}..."
+            f"event=certification_rejected expert_id={expert_id} "
+            f"reviewer_id={reviewer_id}"
         )
         return self._profile_to_dict(profile)
 
@@ -159,7 +161,9 @@ class CertificationService:
         self.expert_repo.update(profile)
         self.conn.commit()
 
-        logger.info(f"Persona updated: user_id={user_id}")
+        logger.info(
+            f"event=persona_updated user_id={user_id}"
+        )
         return self._profile_to_dict(profile)
 
     def reapply(
@@ -214,7 +218,9 @@ class CertificationService:
         self.expert_repo.update(existing)
         self.conn.commit()
 
-        logger.info(f"Reapplication submitted: user_id={user_id} name={real_name}")
+        logger.info(
+            f"event=certification_submitted user_id={user_id} expert_id={existing.id}"
+        )
         return self._profile_to_dict(existing)
 
     def _profile_to_dict(self, profile: ExpertProfile) -> dict:
