@@ -77,6 +77,8 @@ DDL_STATEMENTS = [
         visibility TEXT NOT NULL DEFAULT 'public'
             CHECK(visibility IN ('public', 'private')),
         created_by INTEGER NOT NULL,
+        started_at TEXT,
+        ended_at TEXT,
         created_at TEXT NOT NULL DEFAULT (datetime('now')),
         updated_at TEXT NOT NULL DEFAULT (datetime('now')),
         FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE CASCADE

@@ -122,6 +122,8 @@ class DiscussionRepository:
             max_seats=row["max_seats"],
             visibility=DiscussionVisibility(row["visibility"]),
             created_by=row["created_by"],
+            started_at=row["started_at"] if "started_at" in row.keys() else None,
+            ended_at=row["ended_at"] if "ended_at" in row.keys() else None,
             created_at=row["created_at"],
             updated_at=row["updated_at"],
         )
@@ -137,6 +139,8 @@ class DiscussionRepository:
             "max_seats": row["max_seats"],
             "visibility": row["visibility"],
             "created_by": row["created_by"],
+            "started_at": row["started_at"] if "started_at" in row.keys() else None,
+            "ended_at": row["ended_at"] if "ended_at" in row.keys() else None,
             "created_at": row["created_at"],
             "updated_at": row["updated_at"],
         }

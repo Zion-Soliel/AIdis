@@ -27,11 +27,16 @@ class Discussion:
     max_seats: int
     visibility: DiscussionVisibility
     created_by: int
+    started_at: datetime | None = None
+    ended_at: datetime | None = None
     created_at: datetime = field(default_factory=lambda: datetime.now(timezone.utc))
     updated_at: datetime = field(default_factory=lambda: datetime.now(timezone.utc))
 
     def transition_to(self, target: DiscussionStatus) -> None:
         """Transition discussion to a new status.
+
+        Automatically records started_at when entering LIVE,
+        and ended_at when entering ENDED.
 
         Raises:
             DiscussionStatusTransitionError: If the transition is invalid.
@@ -42,7 +47,12 @@ class Discussion:
                 target=target.value,
             )
         self.status = target
-        self.updated_at = datetime.now(timezone.utc)
+        now = datetime.now(timezone.utc)
+        if target == DiscussionStatus.LIVE:
+            self.started_at = now
+        elif target == DiscussionStatus.ENDED:
+            self.ended_at = now
+        self.updated_at = now
 
     @property
     def is_live(self) -> bool:

@@ -6,6 +6,7 @@ from app.domain.enums.discussion_visibility import DiscussionVisibility
 from app.domain.enums.seat_type import SeatType
 from app.domain.enums.analysis_event_type import AnalysisEventType
 from app.domain.enums.sentiment import Sentiment
+from app.domain.enums.speech_state import SpeechState
 from app.domain.enums.ai_style import AIStyle
 
 __all__ = [
@@ -17,5 +18,6 @@ __all__ = [
     "SeatType",
     "AnalysisEventType",
     "Sentiment",
+    "SpeechState",
     "AIStyle",
 ]
