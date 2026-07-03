@@ -120,6 +120,79 @@ npm run dev                   # 并行启动前后端
 - **数据库重置**：删除 `ai_roundtable.db` 后重新执行 `npm run seed`
 - **API 文档**：启动后访问 `http://localhost:8000/docs` 查看所有端点
 
+## 技术选型说明
+
+本项目在技术选型上遵循"零运维、易迁移、高可读"三大原则。后端选用 Python 3.11+ 与 FastAPI 框架，原因是 FastAPI 原生支持 async/await、自动生成 OpenAPI 文档、Pydantic v2 数据校验开箱即用，极大降低了全栈 Demo 的开发成本。数据库选用 SQLite 3.35+（WAL 模式），目的是零运维部署——无需安装任何数据库服务，单文件即可运行；通过 Repository 模式隔离 SQL，未来可平滑迁移到 PostgreSQL。刻意排除了 SQLAlchemy 和 Alembic，因为 Demo 阶段的 9 张表用原生 DDL 更加直观透明。前端选用 React 18 + Vite 6 + Tailwind CSS，Vite 的热更新速度远超 CRA，Tailwind 的 utility-first 模式避免了 CSS 文件管理负担。AI 分析集成 Deepseek V4 Pro，通过 OpenAI 兼容 API 格式调用，降低模型切换成本。认证选用 JWT 无状态方案（access_token 30min + refresh_token 7d + JTI 黑名单），搭配 bcrypt 密码哈希（12 轮），在安全性和性能之间取得平衡。
+
+## 主要 API 列表
+
+| 模块 | 方法 | 路径 | 说明 |
+|------|------|------|------|
+| 认证 | POST | `/api/auth/register` | 用户注册 |
+| 认证 | POST | `/api/auth/login` | 用户登录 |
+| 认证 | POST | `/api/auth/refresh` | 刷新令牌 |
+| 认证 | POST | `/api/auth/logout` | 注销令牌 |
+| 专家 | POST | `/api/experts/apply` | 提交专家认证申请 |
+| 专家 | GET | `/api/experts/me` | 查看自己的专家档案 |
+| 专家 | PATCH | `/api/experts/persona` | 补充 AI 人设参数 |
+| 专家 | GET | `/api/experts` | 专家列表（标签筛选+匹配度排序） |
+| 管理 | GET | `/api/admin/experts?status=` | 按状态列出申请 |
+| 管理 | POST | `/api/admin/experts/{id}/approve` | 批准专家 |
+| 管理 | POST | `/api/admin/experts/{id}/reject` | 拒绝专家 |
+| 讨论 | POST | `/api/discussions` | 创建讨论 |
+| 讨论 | GET | `/api/discussions` | 讨论列表（分页+状态筛选） |
+| 讨论 | GET | `/api/discussions/{id}` | 讨论详情（含座位） |
+| 座位 | POST | `/api/discussions/{id}/seats` | 添加座位/邀请专家 |
+| 消息 | GET | `/api/discussions/{id}/messages` | 消息列表（按轮次） |
+| 消息 | POST | `/api/discussions/{id}/messages` | 发布消息 |
+| 分析 | GET | `/api/discussions/{id}/analysis` | 分析事件列表 |
+| 分析 | GET | `/api/discussions/{id}/summary` | 获取讨论摘要 |
+| 实时 | WS | `/ws/discussions/{id}` | 演播厅 WebSocket |
+
+完整 API 文档（含请求/响应示例）见 [docs/API-Documentation.md](docs/API-Documentation.md)，启动后访问 `/docs` 获取交互式 Swagger UI。
+
+## 已完成能力
+
+- DDD 四层架构（domain/application/infrastructure/interfaces）完整实现
+- 9 张数据库表 DDL + 4 个复合索引，幂等初始化
+- JWT 双令牌认证（access + refresh + JTI 黑名单撤销）
+- 用户注册/登录 + 专家申请/审批/冷却期完整流程
+- 讨论 CRUD + 状态机（draft→scheduled→live→ended→archived）
+- 座位管理 + 专家匹配（标签交集排序）
+- 消息发布与分页（turn_order 自增保证顺序）
+- AI 分析事件（共识/分歧/情绪转折/关键引述）+ 讨论摘要
+- 演播厅 WebSocket 实时系统：举手排队(FIFO)、发言互斥锁、倒计时协程、主持人断线处理
+- 97 项单元+集成测试（pytest，隔离 SQLite 实例）
+- React 前端：登录/注册、讨论列表/详情/创建、专家申请、管理后台
+- 5 条预设讨论话题 + 5 位专家人设种子数据
+- 结构化日志（key=value 格式）+ 全局异常处理 + 统一错误响应
+- Docker Compose 部署配置
+
+## 后续改进方向
+
+- 数据库迁移工具（Alembic）集成
+- Redis 缓存层（专家列表、讨论摘要）
+- Celery 异步任务队列（AI 分析异步化、讨论摘要生成）
+- 前端 WebSocket 实时交互完善（举手动画、发言接力 UI）
+- AI 人设系统深化（core_viewpoints/debate_style 驱动实时分析）
+- 生产 Docker 部署 + Nginx 反向代理 + HTTPS
+- CI/CD 流水线（GitHub Actions: lint + test + build + deploy）
+- APM 性能监控（OpenTelemetry + Prometheus）
+- PostgreSQL 迁移（Repository 模式已隔离 SQL，迁移成本可控）
+- 讨论录制回放功能
+- 观众评分与讨论质量排行
+
+## 开发文档
+
+| 文档 | 说明 |
+|------|------|
+| [PRD](docs/PRD.md) | 产品需求文档 |
+| [ER 图](docs/ER-Diagram.md) | 数据模型与实体关系图 (Mermaid) |
+| [架构文档](docs/Architecture.md) | DDD 四层架构 + 部署架构 (Mermaid) |
+| [API 文档](docs/API-Documentation.md) | 全量 REST + WebSocket 接口文档 |
+| [Prompt 记录](docs/Prompt-Records.md) | AI 协同开发核心 Prompt 演进记录 |
+| [开发工作流](docs/Development-Workflow.md) | 开发流程与工作流说明 |
+
 ## Demo 限制说明
 
 以下能力在 Demo 阶段不做：
